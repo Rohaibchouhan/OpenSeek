@@ -18,7 +18,6 @@ build/
 
 # Node / TypeScript
 node_modules/
-harness-plugin/lib/
 harness-plugin/dist/
 *.tsbuildinfo
 

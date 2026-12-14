@@ -1,0 +1,34 @@
+{
+  "name": "@openseek/dsh-web-research",
+  "version": "0.1.0",
+  "description": "Free, open-source multi-step web research tools for DeepSeek Harness powered by self-hosted SearXNG and Python.",
+  "license": "MIT",
+  "type": "module",
+  "main": "harness-plugin/lib/index.js",
+  "types": "harness-plugin/lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./harness-plugin/lib/types/index.d.ts",
+      "default": "./harness-plugin/lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./harness-plugin/locale/*.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "harness-plugin/lib/",
+    "harness-plugin/src/",
+    "harness-plugin/locale/*.json",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.0",
+    "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1"
+  }
+}

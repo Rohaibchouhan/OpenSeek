@@ -1,0 +1,27 @@
+export interface OpenSeekConfig {
+    /** Base URL of the local Python research engine (default: http://127.0.0.1:8765). */
+    engineUrl?: string;
+    /** Request timeout in milliseconds (default: 60000). */
+    requestTimeoutMs?: number;
+    /** Register `web_research` tool (default: true). */
+    enableResearch?: boolean;
+    /** Register `web_search_advanced` tool (default: true). */
+    enableSearchAdvanced?: boolean;
+    /** Register `web_read_page` tool (default: true). */
+    enableReadPage?: boolean;
+    /** Register `web_compare_sources` tool (default: true). */
+    enableCompareSources?: boolean;
+    /** Register `web_research_report` tool (default: true). */
+    enableReport?: boolean;
+}
+export interface ResolvedOpenSeekConfig {
+    engineUrl: string;
+    requestTimeoutMs: number;
+    enableResearch: boolean;
+    enableSearchAdvanced: boolean;
+    enableReadPage: boolean;
+    enableCompareSources: boolean;
+    enableReport: boolean;
+}
+export declare function resolveConfig(config?: OpenSeekConfig): ResolvedOpenSeekConfig;
+//# sourceMappingURL=schema.d.ts.map
