@@ -1,0 +1,16 @@
+# Minimal SearXNG settings enabling JSON output for OpenSeek.
+use_default_settings: true
+
+server:
+  # Replace with a random string before exposing beyond localhost:
+  secret_key: "change-me-to-a-random-local-secret"
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  default_lang: "en"
+  formats:
+    - html
+    - json

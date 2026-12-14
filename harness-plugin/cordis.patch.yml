@@ -1,0 +1,11 @@
+- insert:
+    - id: openseek-web-research
+      name: '@openseek/dsh-web-research'
+      config:
+        engineUrl: 'http://127.0.0.1:8765'
+        requestTimeoutMs: 60000
+        enableResearch: true
+        enableSearchAdvanced: true
+        enableReadPage: true
+        enableCompareSources: true
+        enableReport: true

@@ -1,0 +1,19 @@
+# Core web service & HTTP
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+httpx>=0.27.0,<1.0.0
+pydantic>=2.7.0,<3.0.0
+pydantic-settings>=2.3.0,<3.0.0
+
+# HTML parsing & article extraction
+beautifulsoup4>=4.12.3,<5.0.0
+lxml>=5.2.0,<6.0.0
+trafilatura>=1.12.0,<3.0.0
+
+# Optional JS rendering fallback (install browser with: playwright install chromium)
+# playwright>=1.45.0,<2.0.0
+
+# Testing
+pytest>=8.2.0,<9.0.0
+pytest-asyncio>=0.23.0,<1.0.0
+respx>=0.21.0,<1.0.0
