@@ -9,13 +9,13 @@ export function createWebResearchReportTool(client, timeoutMs) {
             findings: {
                 type: 'array',
                 required: true,
-                items: { type: 'object' },
+                items: { type: 'object', additionalProperties: true },
                 description: 'List of verified findings with claim and source_urls.',
             },
             sources: {
                 type: 'array',
                 required: true,
-                items: { type: 'object' },
+                items: { type: 'object', additionalProperties: true },
                 description: 'List of retrieved source records.',
             },
             format: {
@@ -25,7 +25,7 @@ export function createWebResearchReportTool(client, timeoutMs) {
             },
         },
         output: {
-            schema: { type: 'object' },
+            schema: { type: 'object', additionalProperties: true },
             render: (_args, value) => [{ type: 'text', text: value.report }],
         },
         async execute(args, exec) {

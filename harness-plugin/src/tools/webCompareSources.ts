@@ -38,7 +38,7 @@ export function createWebCompareSourcesTool(client: ResearchEngineClient, timeou
       },
     },
     output: {
-      schema: { type: 'object' },
+      schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => {
         const lines: string[] = [
           EXTERNAL_WEB_CONTENT_NOTICE,

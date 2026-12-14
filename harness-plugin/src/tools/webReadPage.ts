@@ -37,7 +37,7 @@ export function createWebReadPageTool(client: ResearchEngineClient, timeoutMs: n
       },
     },
     output: {
-      schema: { type: 'object' },
+      schema: { type: 'object', additionalProperties: true },
       render: (_args, value) => {
         const meta: string[] = [`Source URL: ${value.final_url}`]
         if (value.published_date) meta.push(`Published: ${value.published_date}`)

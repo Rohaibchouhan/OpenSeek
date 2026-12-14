@@ -58,6 +58,21 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
     // Ensure no collision with built-in dsh-tool-web tools
     expect(toolNames).not.toContain('web_search')
     expect(toolNames).not.toContain('web_fetch')
+
+    // Ensure every explicit object schema declares additionalProperties: true | false
+    for (const tool of registered as Array<{
+      parameters: Record<string, { type: string; items?: { type: string; additionalProperties?: boolean } }>
+      output: { schema: { type: string; additionalProperties?: boolean } }
+    }>) {
+      if (tool.output.schema.type === 'object') {
+        expect(typeof tool.output.schema.additionalProperties).toBe('boolean')
+      }
+      for (const param of Object.values(tool.parameters)) {
+        if (param.items?.type === 'object') {
+          expect(typeof param.items.additionalProperties).toBe('boolean')
+        }
+      }
+    }
   })
 
   it('executes web_research against the local Python engine and includes untrusted-content notice', async () => {

@@ -15,7 +15,7 @@ export function createWebCompareSourcesTool(client, timeoutMs) {
             },
         },
         output: {
-            schema: { type: 'object' },
+            schema: { type: 'object', additionalProperties: true },
             render: (_args, value) => {
                 const lines = [
                     EXTERNAL_WEB_CONTENT_NOTICE,

@@ -21,7 +21,7 @@ export function createWebSearchAdvancedTool(client, timeoutMs) {
             max_results: { type: 'integer', description: 'Maximum deduplicated results to return (1-50).' },
         },
         output: {
-            schema: { type: 'object' },
+            schema: { type: 'object', additionalProperties: true },
             render: (_args, value) => {
                 const lines = [
                     EXTERNAL_WEB_CONTENT_NOTICE,

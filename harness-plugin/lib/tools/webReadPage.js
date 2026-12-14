@@ -14,7 +14,7 @@ export function createWebReadPageTool(client, timeoutMs) {
             },
         },
         output: {
-            schema: { type: 'object' },
+            schema: { type: 'object', additionalProperties: true },
             render: (_args, value) => {
                 const meta = [`Source URL: ${value.final_url}`];
                 if (value.published_date)
