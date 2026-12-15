@@ -80,10 +80,10 @@ class DuckDuckGoHTMLClient:
         except httpx.HTTPError as exc:
             raise SearchError(f"DuckDuckGo fallback search failed: {exc}") from exc
 
-        if resp.status_code in (403, 429):
+        if resp.status_code in (202, 403, 429):
             raise SearchError(
                 f"DuckDuckGo fallback returned HTTP {resp.status_code} (rate-limited or anti-bot challenge). "
-                "Start self-hosted SearXNG for reliable high-volume search."
+                "Start self-hosted SearXNG for reliable search."
             )
         if resp.status_code >= 400:
             raise SearchError(f"DuckDuckGo fallback returned HTTP {resp.status_code}")

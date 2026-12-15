@@ -1,15 +1,16 @@
 import type { ResearchEngineClient } from '../client.ts';
 export interface WebResearchReportArgs {
     topic: string;
+    summary?: string;
     findings: Array<{
         claim: string;
-        source_urls: string[];
+        source_urls?: string[];
         confidence?: string;
     }>;
     sources: Array<{
         url: string;
-        title: string;
-        domain: string;
+        title?: string;
+        domain?: string;
         source_type?: string;
         published_date?: string | null;
         extraction_status?: string;

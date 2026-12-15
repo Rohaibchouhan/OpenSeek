@@ -115,3 +115,13 @@ async def test_search_router_falls_back_to_duckduckgo_when_searxng_unavailable()
     assert len(resp.results) == 1
     assert resp.results[0].url == "https://docs.python.org/3/"
     assert resp.results[0].engine == "duckduckgo_html"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_duckduckgo_reports_http_202_challenge_as_search_error():
+    respx.post("https://html.duckduckgo.com/html/").mock(return_value=httpx.Response(202, text="challenge"))
+    cfg = _settings()
+    ddg = DuckDuckGoHTMLClient(cfg)
+    with pytest.raises(SearchError, match="HTTP 202"):
+        await ddg.search_single("HVAC contractors Houston")

@@ -4,23 +4,58 @@ from __future__ import annotations
 
 import json
 from typing import Any, Literal
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.citations.manager import SourceRecord
 from app.research.comparator import ContradictionItem
 
 
+class ReportSourceInput(BaseModel):
+    """Flexible source input for report generation; derives missing domain/title from URL."""
+
+    url: str
+    title: str = ""
+    domain: str = ""
+    discovered_by_query: str = ""
+    published_date: str | None = None
+    extracted_content: str = ""
+    relevant_excerpts: list[str] = Field(default_factory=list)
+    extraction_status: str = "success"
+    source_type: str = "unknown"
+
+    @model_validator(mode="after")
+    def _fill_defaults_from_url(self) -> "ReportSourceInput":
+        host = urlparse(self.url).netloc.lower()
+        if not self.domain.strip():
+            self.domain = host or "unknown"
+        if not self.title.strip():
+            self.title = host or self.url
+        return self
+
+
 class ReportRequest(BaseModel):
     """Input payload for generating a structured research report."""
 
-    topic: str
+    topic: str = Field(min_length=1)
     summary: str = ""
-    findings: list[dict[str, Any]] = Field(default_factory=list)
-    sources: list[SourceRecord] = Field(default_factory=list)
-    contradictions: list[ContradictionItem] = Field(default_factory=list)
+    findings: list[dict[str, Any] | str] = Field(default_factory=list)
+    sources: list[ReportSourceInput | SourceRecord] = Field(default_factory=list)
+    contradictions: list[dict[str, Any] | ContradictionItem] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     format: Literal["markdown", "json"] = "markdown"
+
+    @field_validator("format", mode="before")
+    @classmethod
+    def _normalize_format(cls, value: Any) -> str:
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in ("md", "markdown"):
+                return "markdown"
+            if lowered == "json":
+                return "json"
+        return str(value)
 
 
 class ResearchReporter:
@@ -40,13 +75,19 @@ class ResearchReporter:
             for idx, src in enumerate(req.sources, start=1)
         ]
 
-        # Filter findings so only traceable URLs from `sources` appear in citations.
+        # Normalize findings (accept dict or plain string) and keep only traceable URLs.
         clean_findings: list[dict[str, Any]] = []
         for f in req.findings:
+            if isinstance(f, str):
+                claim = f.strip()
+                if claim:
+                    clean_findings.append({"claim": claim, "source_urls": [], "confidence": "single_source"})
+                continue
             claim = str(f.get("claim", "")).strip()
             if not claim:
                 continue
-            urls = [u for u in f.get("source_urls", []) if u in verified_urls]
+            raw_urls = f.get("source_urls", [])
+            urls = [u for u in raw_urls if isinstance(u, str) and u in verified_urls] if isinstance(raw_urls, list) else []
             clean_findings.append(
                 {
                     "claim": claim,
@@ -65,6 +106,10 @@ class ResearchReporter:
             if clean_findings
             else f"Insufficient verified evidence was retrieved to draw strong conclusions for '{req.topic}'."
         )
+
+        normalized_contradictions = [
+            c.model_dump() if isinstance(c, ContradictionItem) else c for c in req.contradictions
+        ]
 
         structured = {
             "research_question": req.topic,
@@ -86,7 +131,7 @@ class ResearchReporter:
                 for ex in src.relevant_excerpts[:1]
                 if src.extraction_status == "success"
             ],
-            "conflicting_information": [c.model_dump() for c in req.contradictions],
+            "conflicting_information": normalized_contradictions,
             "limitations": req.limitations
             or ["Automated extraction may omit dynamic content or paywalled sources."],
             "conclusion": conclusion,
@@ -148,9 +193,9 @@ class ResearchReporter:
         lines.extend(["", "## 6. Conflicting Information"])
         if data["conflicting_information"]:
             for c in data["conflicting_information"]:
-                lines.append(f"- **{c['topic_hint']}**: {c['reason']}")
-                lines.append(f"  - Source A ({c['source_a_url']}): {c['source_a_claim']}")
-                lines.append(f"  - Source B ({c['source_b_url']}): {c['source_b_claim']}")
+                lines.append(f"- **{c.get('topic_hint', 'Conflict')}**: {c.get('reason', '')}")
+                lines.append(f"  - Source A ({c.get('source_a_url', '')}): {c.get('source_a_claim', '')}")
+                lines.append(f"  - Source B ({c.get('source_b_url', '')}): {c.get('source_b_claim', '')}")
         else:
             lines.append("- No significant contradictions detected across retrieved sources.")
 

@@ -163,3 +163,26 @@ def test_fastapi_health_and_report_endpoints():
     )
     assert report_resp.status_code == 200
     assert report_resp.json()["format"] == "json"
+
+    # Regression test: LLM-shaped payload omitting domain/title and using custom source_type/string findings
+    llm_report_resp = client.post(
+        "/report",
+        json={
+            "topic": "Multi-source LLM Report",
+            "findings": [
+                {"claim": "Finding A", "source_urls": ["https://docs.python.org/3/"]},
+                "Plain string finding B",
+            ],
+            "sources": [
+                {"url": "https://docs.python.org/3/", "title": "Python Docs", "source_type": "documentation"},
+                {"url": "https://example.com/article"},
+            ],
+            "format": "markdown",
+        },
+    )
+    assert llm_report_resp.status_code == 200
+    data = llm_report_resp.json()
+    assert data["format"] == "markdown"
+    assert len(data["references"]) == 2
+    assert "https://docs.python.org/3/" in data["report"]
+    assert "https://example.com/article" in data["report"]
