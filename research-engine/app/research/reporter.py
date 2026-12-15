@@ -25,6 +25,13 @@ class ReportSourceInput(BaseModel):
     extraction_status: str = "success"
     source_type: str = "unknown"
 
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_string_url(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return {"url": value.strip()}
+        return value
+
     @model_validator(mode="after")
     def _fill_defaults_from_url(self) -> "ReportSourceInput":
         host = urlparse(self.url).netloc.lower()
