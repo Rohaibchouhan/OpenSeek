@@ -4,6 +4,10 @@
       config:
         engineUrl: 'http://127.0.0.1:8765'
         requestTimeoutMs: 60000
+        autoStart: true
+        autoBootstrap: true
+        startupTimeoutMs: 30000
+        maxRestarts: 3
         enableResearch: true
         enableSearchAdvanced: true
         enableReadPage: true

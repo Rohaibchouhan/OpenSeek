@@ -9,9 +9,22 @@ export function resolveConfig(config = {}) {
     if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1000) {
         throw new Error('open-seek-research: requestTimeoutMs must be an integer >= 1000');
     }
+    const startupTimeoutMs = config.startupTimeoutMs ?? 30_000;
+    if (!Number.isInteger(startupTimeoutMs) || startupTimeoutMs < 1000) {
+        throw new Error('open-seek-research: startupTimeoutMs must be an integer >= 1000');
+    }
+    const maxRestarts = config.maxRestarts ?? 3;
+    if (!Number.isInteger(maxRestarts) || maxRestarts < 0) {
+        throw new Error('open-seek-research: maxRestarts must be a non-negative integer');
+    }
     return {
         engineUrl,
         requestTimeoutMs,
+        autoStart: config.autoStart ?? true,
+        autoBootstrap: config.autoBootstrap ?? true,
+        startupTimeoutMs,
+        maxRestarts,
+        researchEngineDir: config.researchEngineDir,
         enableResearch: config.enableResearch ?? true,
         enableSearchAdvanced: config.enableSearchAdvanced ?? true,
         enableReadPage: config.enableReadPage ?? true,

@@ -20,6 +20,7 @@ from app.extraction.parser import ContentParser
 from app.research.comparator import ComparisonResult, SourceComparator
 from app.research.planner import QueryPlanner, ResearchDepth
 from app.search.models import SearchResultItem
+from app.search.router import SearchRouter
 from app.search.searxng import SearXNGClient, SearchError
 from app.security.url_validator import normalize_url
 
@@ -52,7 +53,7 @@ class ResearchEngine:
     def __init__(
         self,
         settings: Settings,
-        search_client: SearXNGClient,
+        search_client: SearXNGClient | SearchRouter,
         fetcher: SafeFetcher,
         parser: ContentParser | None = None,
         browser: BrowserFallback | None = None,

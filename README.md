@@ -8,7 +8,8 @@ It extends DeepSeek Harness with multi-query internet search, SSRF-safe webpage 
 
 ## Features
 
-- **100% Free & Self-Hosted Search**: Powered by self-hosted **SearXNG** (`json` format), with multi-query fan-out, URL normalization, deduplication, and relevance scoring.
+- **Automatic Backend Startup**: When DeepSeek Harness starts, the plugin automatically checks `127.0.0.1:8765`, bootstraps `research-engine/.venv` on first run if needed, launches Uvicorn, waits for `/health`, gates tool registration on health, restarts on unexpected crashes, and gracefully terminates only its own child process on Harness shutdown.
+- **100% Free & Model-Independent Search**: Prefers self-hosted **SearXNG** (`json` format) when running, and automatically falls back to a free, zero-API-key **DuckDuckGo HTML** provider when SearXNG is not running. Requires no DeepSeek API key and works with any tool-calling model configured in DeepSeek Harness.
 - **Clean Webpage Extraction**: Uses `httpx`, `trafilatura`, and `BeautifulSoup` to extract readable Markdown, titles, metadata, publication dates, canonical URLs, headings, and links. Optional Playwright fallback for JS-rendered pages (`ENABLE_PLAYWRIGHT=false` by default).
 - **Bounded Multi-Step Research**: Decomposes complex questions into sub-queries, runs bounded search/read iterations, performs follow-up searches when evidence is sparse, and enforces strict query/source/iteration limits.
 - **Source Verification & Contradiction Detection**: Classifies sources (`primary`, `official_docs`, `news`, `technical_blog`, `community`, `unknown`), compares claims across pages, and flags contradictions.
@@ -56,9 +57,21 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full upstream investigation, da
 
 ---
 
-## Quick Start
+## Quick Start (DeepSeek Harness Desktop)
 
-### 1. Clone and Configure
+### One-Time Prerequisites
+- **Python 3.10+** installed on `PATH` (for the local research engine).
+- **Optional (Recommended for heavy research)**: **Docker** to run self-hosted SearXNG. Without Docker/SearXNG, OpenSeek automatically uses its free DuckDuckGo HTML fallback (note: public search engines may impose rate limits or CAPTCHAs under heavy automated queries).
+
+### Install in DeepSeek Harness Desktop
+1. Open **Plugins** in DeepSeek Harness Desktop and install from Git:
+   ```
+   https://github.com/Rohaibchouhan/OpenSeek.git
+   ```
+2. Enable **OpenSeek Web Research** (`@openseek/dsh-web-research`).
+3. On startup, OpenSeek automatically bootstraps `research-engine/.venv` (first run only) and starts the local Python backend on `127.0.0.1:8765`. No manual `uvicorn` command is required.
+
+### Manual CLI / Development Setup
 
 ```sh
 git clone https://github.com/Rohaibchouhan/OpenSeek.git

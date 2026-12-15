@@ -20,7 +20,8 @@ from app.research.planner import ResearchDepth
 from app.research.reporter import ReportRequest, ResearchReporter
 from app.research.researcher import ResearchEngine, ResearchResult
 from app.search.models import SearchResponse
-from app.search.searxng import SearXNGClient, SearchError
+from app.search.router import SearchRouter
+from app.search.searxng import SearchError
 from app.security.url_validator import SSRFError
 
 
@@ -53,7 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
     app = FastAPI(title="OpenSeek Research Engine", version=__version__)
 
-    search_client = SearXNGClient(cfg)
+    search_router = SearchRouter(cfg)
     fetcher = SafeFetcher(cfg)
     parser = ContentParser(max_content_chars=cfg.max_content_chars)
     browser = BrowserFallback(cfg)
@@ -61,7 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     reporter = ResearchReporter()
     engine = ResearchEngine(
         settings=cfg,
-        search_client=search_client,
+        search_client=search_router,
         fetcher=fetcher,
         parser=parser,
         browser=browser,
@@ -70,17 +71,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict[str, object]:
+        backend = await search_router.active_backend()
         return {
             "status": "ok",
             "version": __version__,
             "searxng_url": cfg.searxng_url,
+            "search_backend": backend,
+            "search_available": True,
             "playwright_enabled": cfg.enable_playwright,
         }
 
     @app.post("/search", response_model=SearchResponse)
     async def search(req: SearchRequest) -> SearchResponse:
         try:
-            return await search_client.search_many(
+            return await search_router.search_many(
                 req.queries,
                 categories=req.categories,
                 language=req.language,

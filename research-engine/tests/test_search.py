@@ -7,6 +7,8 @@ import pytest
 import respx
 
 from app.config import Settings
+from app.search.duckduckgo import DuckDuckGoHTMLClient
+from app.search.router import SearchRouter
 from app.search.searxng import SearXNGClient, SearchError
 
 
@@ -90,3 +92,26 @@ async def test_search_many_deduplicates_urls():
     # Merged richer snippet
     example_res = next(r for r in resp.results if "example.com" in r.url)
     assert "Longer snippet" in example_res.snippet
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_search_router_falls_back_to_duckduckgo_when_searxng_unavailable():
+    respx.get("http://localhost:8080/search").mock(side_effect=httpx.ConnectError("Connection refused"))
+    respx.post("https://html.duckduckgo.com/html/").mock(
+        return_value=httpx.Response(
+            200,
+            text=(
+                '<div class="result">'
+                '<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.python.org%2F3%2F">Python 3 Docs</a>'
+                '<a class="result__snippet">Official Python documentation.</a>'
+                "</div>"
+            ),
+        )
+    )
+    cfg = _settings()
+    router = SearchRouter(cfg, searxng=SearXNGClient(cfg), duckduckgo=DuckDuckGoHTMLClient(cfg))
+    resp = await router.search_many(["python docs"])
+    assert len(resp.results) == 1
+    assert resp.results[0].url == "https://docs.python.org/3/"
+    assert resp.results[0].engine == "duckduckgo_html"

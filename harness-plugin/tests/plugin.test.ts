@@ -29,24 +29,48 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
     const cfg = resolveConfig()
     expect(cfg.engineUrl).toBe('http://127.0.0.1:8765')
     expect(cfg.requestTimeoutMs).toBe(60_000)
+    expect(cfg.autoStart).toBe(true)
+    expect(cfg.autoBootstrap).toBe(true)
+    expect(cfg.startupTimeoutMs).toBe(30_000)
+    expect(cfg.maxRestarts).toBe(3)
 
     expect(() => resolveConfig({ engineUrl: 'ftp://127.0.0.1:8765' })).toThrow(/invalid engineUrl/)
     expect(() => resolveConfig({ requestTimeoutMs: 100 })).toThrow(/requestTimeoutMs/)
+    expect(() => resolveConfig({ startupTimeoutMs: 100 })).toThrow(/startupTimeoutMs/)
+    expect(() => resolveConfig({ maxRestarts: -1 })).toThrow(/maxRestarts/)
   })
 
-  it('registers all 5 non-colliding research tools on ctx.tools', () => {
-    const registered: Array<{ name: string; execute: Function; output: { render: Function } }> = []
+  it('registers all 5 non-colliding research tools on ctx.tools once healthy and disposes on cleanup', async () => {
+    const registered: Array<{ name: string; execute: Function; output: { render: Function }; parameters: Record<string, unknown> }> = []
+    let disposedCount = 0
+    let cleanupFn: (() => void) | undefined
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ status: 'ok', search_available: true, search_backend: 'duckduckgo_html' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
     const ctx = {
       tools: {
-        register(def: { name: string; execute: Function; output: { render: Function } }) {
+        register(def: { name: string; execute: Function; output: { render: Function }; parameters: Record<string, unknown> }) {
           registered.push(def)
-          return () => {}
+          return () => {
+            disposedCount += 1
+          }
         },
       },
-      effect: () => () => {},
+      effect(cb: () => void | (() => void)) {
+        const res = cb()
+        if (typeof res === 'function') cleanupFn = res
+        return () => cleanupFn?.()
+      },
     }
 
-    apply(ctx as never, { engineUrl: 'http://127.0.0.1:8765' })
+    apply(ctx as never, { engineUrl: 'http://127.0.0.1:8765', autoStart: false })
+    await vi.waitFor(() => expect(registered.length).toBe(5))
+
     const toolNames = registered.map(t => t.name)
     expect(toolNames).toEqual([
       'web_research',
@@ -55,11 +79,9 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
       'web_compare_sources',
       'web_research_report',
     ])
-    // Ensure no collision with built-in dsh-tool-web tools
     expect(toolNames).not.toContain('web_search')
     expect(toolNames).not.toContain('web_fetch')
 
-    // Ensure every explicit object schema declares additionalProperties: true | false
     for (const tool of registered as Array<{
       parameters: Record<string, { type: string; items?: { type: string; additionalProperties?: boolean } }>
       output: { schema: { type: string; additionalProperties?: boolean } }
@@ -73,19 +95,14 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
         }
       }
     }
+
+    cleanupFn?.()
+    expect(disposedCount).toBe(5)
   })
 
   it('executes web_research against the local Python engine and includes untrusted-content notice', async () => {
     const registered: Array<{ name: string; execute: Function; output: { render: Function } }> = []
-    const ctx = {
-      tools: {
-        register(def: { name: string; execute: Function; output: { render: Function } }) {
-          registered.push(def)
-          return () => {}
-        },
-      },
-      effect: () => () => {},
-    }
+    let cleanupFn: (() => void) | undefined
 
     const mockResponse = {
       topic: 'WordPress security',
@@ -106,14 +123,38 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
       limitations: [],
     }
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(mockResponse), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 'ok', search_available: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(mockResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
 
-    apply(ctx as never, { engineUrl: 'http://127.0.0.1:8765' })
+    const ctx = {
+      tools: {
+        register(def: { name: string; execute: Function; output: { render: Function } }) {
+          registered.push(def)
+          return () => {}
+        },
+      },
+      effect(cb: () => void | (() => void)) {
+        const res = cb()
+        if (typeof res === 'function') cleanupFn = res
+        return () => cleanupFn?.()
+      },
+    }
+
+    apply(ctx as never, { engineUrl: 'http://127.0.0.1:8765', autoStart: false })
+    await vi.waitFor(() => expect(registered.length).toBe(5))
+
     const researchTool = registered.find(t => t.name === 'web_research')!
     const controller = new AbortController()
     const result = await researchTool.execute(
@@ -121,11 +162,12 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
       { callId: 'c1', name: 'web_research', signal: controller.signal },
     )
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
     expect(result.summary).toBe('Analyzed 1 verified source.')
 
     const rendered = researchTool.output.render({ topic: 'WordPress security' }, result)
     expect(rendered[0].text).toContain('[UNTRUSTED EXTERNAL WEB CONTENT]')
     expect(rendered[0].text).toContain('https://wordpress.org/news')
+    cleanupFn?.()
   })
 })

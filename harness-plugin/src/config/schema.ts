@@ -3,6 +3,16 @@ export interface OpenSeekConfig {
   engineUrl?: string
   /** Request timeout in milliseconds (default: 60000). */
   requestTimeoutMs?: number
+  /** Automatically start the local Python backend if not running (default: true). */
+  autoStart?: boolean
+  /** Automatically create .venv and install requirements if missing (default: true). */
+  autoBootstrap?: boolean
+  /** Maximum milliseconds to wait for backend /health on startup (default: 30000). */
+  startupTimeoutMs?: number
+  /** Maximum automatic restarts after unexpected backend exit (default: 3). */
+  maxRestarts?: number
+  /** Optional explicit path to the research-engine directory. */
+  researchEngineDir?: string
   /** Register `web_research` tool (default: true). */
   enableResearch?: boolean
   /** Register `web_search_advanced` tool (default: true). */
@@ -18,6 +28,11 @@ export interface OpenSeekConfig {
 export interface ResolvedOpenSeekConfig {
   engineUrl: string
   requestTimeoutMs: number
+  autoStart: boolean
+  autoBootstrap: boolean
+  startupTimeoutMs: number
+  maxRestarts: number
+  researchEngineDir?: string
   enableResearch: boolean
   enableSearchAdvanced: boolean
   enableReadPage: boolean
@@ -39,9 +54,24 @@ export function resolveConfig(config: OpenSeekConfig = {}): ResolvedOpenSeekConf
     throw new Error('open-seek-research: requestTimeoutMs must be an integer >= 1000')
   }
 
+  const startupTimeoutMs = config.startupTimeoutMs ?? 30_000
+  if (!Number.isInteger(startupTimeoutMs) || startupTimeoutMs < 1000) {
+    throw new Error('open-seek-research: startupTimeoutMs must be an integer >= 1000')
+  }
+
+  const maxRestarts = config.maxRestarts ?? 3
+  if (!Number.isInteger(maxRestarts) || maxRestarts < 0) {
+    throw new Error('open-seek-research: maxRestarts must be a non-negative integer')
+  }
+
   return {
     engineUrl,
     requestTimeoutMs,
+    autoStart: config.autoStart ?? true,
+    autoBootstrap: config.autoBootstrap ?? true,
+    startupTimeoutMs,
+    maxRestarts,
+    researchEngineDir: config.researchEngineDir,
     enableResearch: config.enableResearch ?? true,
     enableSearchAdvanced: config.enableSearchAdvanced ?? true,
     enableReadPage: config.enableReadPage ?? true,

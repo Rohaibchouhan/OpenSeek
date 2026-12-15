@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,6 +18,10 @@ class Settings(BaseSettings):
     )
 
     searxng_url: str = Field(default="http://localhost:8080", description="Base URL of self-hosted SearXNG")
+    search_backend: Literal["auto", "searxng", "duckduckgo"] = Field(
+        default="auto",
+        description="Search backend mode: auto (SearXNG with free DuckDuckGo HTML fallback), searxng, or duckduckgo.",
+    )
     search_timeout: int = Field(default=20, ge=1, le=120)
     max_search_results: int = Field(default=10, ge=1, le=50)
 

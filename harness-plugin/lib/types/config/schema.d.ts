@@ -3,6 +3,16 @@ export interface OpenSeekConfig {
     engineUrl?: string;
     /** Request timeout in milliseconds (default: 60000). */
     requestTimeoutMs?: number;
+    /** Automatically start the local Python backend if not running (default: true). */
+    autoStart?: boolean;
+    /** Automatically create .venv and install requirements if missing (default: true). */
+    autoBootstrap?: boolean;
+    /** Maximum milliseconds to wait for backend /health on startup (default: 30000). */
+    startupTimeoutMs?: number;
+    /** Maximum automatic restarts after unexpected backend exit (default: 3). */
+    maxRestarts?: number;
+    /** Optional explicit path to the research-engine directory. */
+    researchEngineDir?: string;
     /** Register `web_research` tool (default: true). */
     enableResearch?: boolean;
     /** Register `web_search_advanced` tool (default: true). */
@@ -17,6 +27,11 @@ export interface OpenSeekConfig {
 export interface ResolvedOpenSeekConfig {
     engineUrl: string;
     requestTimeoutMs: number;
+    autoStart: boolean;
+    autoBootstrap: boolean;
+    startupTimeoutMs: number;
+    maxRestarts: number;
+    researchEngineDir?: string;
     enableResearch: boolean;
     enableSearchAdvanced: boolean;
     enableReadPage: boolean;
