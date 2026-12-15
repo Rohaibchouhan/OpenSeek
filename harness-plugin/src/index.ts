@@ -36,37 +36,7 @@ export const inject = ['tools'] as const
 export function apply(ctx: Context, config: OpenSeekConfig = {}): void {
   const resolved = resolveConfig(config)
   const client = new ResearchEngineClient(resolved.engineUrl, resolved.requestTimeoutMs)
-  let toolDisposers: Array<() => void> = []
-
-  const unregisterTools = () => {
-    for (const dispose of toolDisposers) {
-      try {
-        dispose()
-      } catch {
-        // ignore disposal errors during teardown
-      }
-    }
-    toolDisposers = []
-  }
-
-  const registerTools = () => {
-    if (toolDisposers.length > 0) return
-    if (resolved.enableResearch) {
-      toolDisposers.push(ctx.tools.register(createWebResearchTool(client, resolved.requestTimeoutMs)))
-    }
-    if (resolved.enableSearchAdvanced) {
-      toolDisposers.push(ctx.tools.register(createWebSearchAdvancedTool(client, resolved.requestTimeoutMs)))
-    }
-    if (resolved.enableReadPage) {
-      toolDisposers.push(ctx.tools.register(createWebReadPageTool(client, resolved.requestTimeoutMs)))
-    }
-    if (resolved.enableCompareSources) {
-      toolDisposers.push(ctx.tools.register(createWebCompareSourcesTool(client, resolved.requestTimeoutMs)))
-    }
-    if (resolved.enableReport) {
-      toolDisposers.push(ctx.tools.register(createWebResearchReportTool(client, resolved.requestTimeoutMs)))
-    }
-  }
+  let lastBackendError: string | null = null
 
   const manager = new BackendManager({
     engineUrl: resolved.engineUrl,
@@ -75,14 +45,49 @@ export function apply(ctx: Context, config: OpenSeekConfig = {}): void {
     startupTimeoutMs: resolved.startupTimeoutMs,
     maxRestarts: resolved.maxRestarts,
     researchEngineDir: resolved.researchEngineDir,
-    onHealthy: () => registerTools(),
-    onUnhealthy: () => unregisterTools(),
+    onHealthy: () => {
+      lastBackendError = null
+    },
+    onUnhealthy: reason => {
+      lastBackendError = reason
+    },
   })
+
+  // Wrap client.post so tool execution awaits automatic backend startup if still booting.
+  const readyClient = new Proxy(client, {
+    get(target, prop, receiver) {
+      if (prop === 'post') {
+        return async <T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> => {
+          const healthy = await manager.start()
+          if (!healthy && lastBackendError) {
+            throw new Error(`OpenSeek backend unavailable: ${lastBackendError}`)
+          }
+          return target.post<T>(path, body, signal)
+        }
+      }
+      return Reflect.get(target, prop, receiver)
+    },
+  })
+
+  if (resolved.enableResearch) {
+    ctx.tools.register(createWebResearchTool(readyClient, resolved.requestTimeoutMs))
+  }
+  if (resolved.enableSearchAdvanced) {
+    ctx.tools.register(createWebSearchAdvancedTool(readyClient, resolved.requestTimeoutMs))
+  }
+  if (resolved.enableReadPage) {
+    ctx.tools.register(createWebReadPageTool(readyClient, resolved.requestTimeoutMs))
+  }
+  if (resolved.enableCompareSources) {
+    ctx.tools.register(createWebCompareSourcesTool(readyClient, resolved.requestTimeoutMs))
+  }
+  if (resolved.enableReport) {
+    ctx.tools.register(createWebResearchReportTool(readyClient, resolved.requestTimeoutMs))
+  }
 
   ctx.effect(() => {
     void manager.start()
     return () => {
-      unregisterTools()
       void manager.stop()
     }
   })

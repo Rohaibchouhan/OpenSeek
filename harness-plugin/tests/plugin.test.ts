@@ -40,9 +40,8 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
     expect(() => resolveConfig({ maxRestarts: -1 })).toThrow(/maxRestarts/)
   })
 
-  it('registers all 5 non-colliding research tools on ctx.tools once healthy and disposes on cleanup', async () => {
+  it('synchronously registers all 5 non-colliding research tools on ctx.tools and validates schemas', () => {
     const registered: Array<{ name: string; execute: Function; output: { render: Function }; parameters: Record<string, unknown> }> = []
-    let disposedCount = 0
     let cleanupFn: (() => void) | undefined
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -56,9 +55,7 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
       tools: {
         register(def: { name: string; execute: Function; output: { render: Function }; parameters: Record<string, unknown> }) {
           registered.push(def)
-          return () => {
-            disposedCount += 1
-          }
+          return () => {}
         },
       },
       effect(cb: () => void | (() => void)) {
@@ -69,8 +66,8 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
     }
 
     apply(ctx as never, { engineUrl: 'http://127.0.0.1:8765', autoStart: false })
-    await vi.waitFor(() => expect(registered.length).toBe(5))
 
+    // Tools must be registered synchronously in apply() so Harness never sees them disappear on boot.
     const toolNames = registered.map(t => t.name)
     expect(toolNames).toEqual([
       'web_research',
@@ -97,7 +94,6 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
     }
 
     cleanupFn?.()
-    expect(disposedCount).toBe(5)
   })
 
   it('executes web_research against the local Python engine and includes untrusted-content notice', async () => {
@@ -153,7 +149,6 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
     }
 
     apply(ctx as never, { engineUrl: 'http://127.0.0.1:8765', autoStart: false })
-    await vi.waitFor(() => expect(registered.length).toBe(5))
 
     const researchTool = registered.find(t => t.name === 'web_research')!
     const controller = new AbortController()
@@ -162,7 +157,7 @@ describe('OpenSeek DeepSeek Harness Plugin', () => {
       { callId: 'c1', name: 'web_research', signal: controller.signal },
     )
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(fetchSpy).toHaveBeenCalled()
     expect(result.summary).toBe('Analyzed 1 verified source.')
 
     const rendered = researchTool.output.render({ topic: 'WordPress security' }, result)

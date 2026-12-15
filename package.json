@@ -20,6 +20,8 @@
     "harness-plugin/lib/",
     "harness-plugin/src/",
     "harness-plugin/locale/*.json",
+    "research-engine/app/",
+    "research-engine/requirements.txt",
     "README.md"
   ],
   "dsh": {
