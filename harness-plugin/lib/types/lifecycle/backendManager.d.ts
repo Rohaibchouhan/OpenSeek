@@ -19,6 +19,8 @@ export declare function findResearchEngineDir(explicitDir?: string): string;
 export declare class BackendManager {
     private readonly opts;
     private ownedChild;
+    private ownedByThisManager;
+    private ownsLock;
     private stopping;
     private restartCount;
     private lockFilePath;
@@ -30,6 +32,8 @@ export declare class BackendManager {
     private _startInternal;
     private ensurePythonEnv;
     private waitForHealthy;
+    private writeLockPayload;
+    private readLockPid;
     private acquireLock;
     private releaseLock;
     private killOwnedChild;

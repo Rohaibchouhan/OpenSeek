@@ -7,6 +7,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app import __version__
@@ -71,15 +72,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict[str, object]:
-        backend = await search_router.active_backend()
+        search_status = await search_router.health_check()
         return {
             "status": "ok",
+            "live": True,
+            "ready": bool(search_status["search_available"]),
             "version": __version__,
             "searxng_url": cfg.searxng_url,
-            "search_backend": backend,
-            "search_available": True,
+            "search_backend": search_status["search_backend"],
+            "search_available": search_status["search_available"],
+            "providers": search_status["providers"],
             "playwright_enabled": cfg.enable_playwright,
         }
+
+    @app.get("/ready")
+    async def ready() -> JSONResponse:
+        search_status = await search_router.health_check()
+        is_ready = bool(search_status["search_available"])
+        return JSONResponse(
+            status_code=200 if is_ready else 503,
+            content={
+                "ready": is_ready,
+                "search_backend": search_status["search_backend"],
+                "providers": search_status["providers"],
+            },
+        )
 
     @app.post("/search", response_model=SearchResponse)
     async def search(req: SearchRequest) -> SearchResponse:

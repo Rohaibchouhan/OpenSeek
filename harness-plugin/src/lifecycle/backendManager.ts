@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -91,6 +91,8 @@ function getVenvPythonPath(engineDir: string): string {
 export class BackendManager {
   private readonly opts: BackendManagerOptions
   private ownedChild: ChildProcess | null = null
+  private ownedByThisManager = false
+  private ownsLock = false
   private stopping = false
   private restartCount = 0
   private lockFilePath: string | null = null
@@ -189,8 +191,9 @@ export class BackendManager {
       )
 
       this.ownedChild = child
+      this.ownedByThisManager = true
       if (child.pid) {
-        writeFileSync(this.lockFilePath, String(child.pid), 'utf8')
+        this.writeLockPayload(this.lockFilePath, child.pid, Number(port))
       }
 
       child.stderr?.on('data', chunk => {
@@ -203,6 +206,7 @@ export class BackendManager {
       child.on('exit', (code, signal) => {
         if (this.ownedChild === child) {
           this.ownedChild = null
+          this.ownedByThisManager = false
         }
         this.releaseLock()
         if (this.stopping) return
@@ -293,23 +297,62 @@ export class BackendManager {
     return null
   }
 
+  private writeLockPayload(path: string, pid: number, port: number): void {
+    const payload = JSON.stringify({ pid, port, createdAt: Date.now() })
+    writeFileSync(path, payload, 'utf8')
+  }
+
+  private readLockPid(path: string): number | null {
+    try {
+      const raw = readFileSync(path, 'utf8').trim()
+      if (!raw) return null
+      if (raw.startsWith('{')) {
+        const parsed = JSON.parse(raw) as { pid?: unknown }
+        return typeof parsed.pid === 'number' && Number.isInteger(parsed.pid) ? parsed.pid : null
+      }
+      const num = Number(raw)
+      return Number.isInteger(num) && num > 0 ? num : null
+    } catch {
+      return null
+    }
+  }
+
   private acquireLock(path: string): boolean {
-    if (existsSync(path)) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const pid = Number(readFileSync(path, 'utf8').trim())
-        if (Number.isInteger(pid) && pid > 0 && isProcessAlive(pid)) {
+        const fd = openSync(path, 'wx')
+        try {
+          const payload = JSON.stringify({ pid: process.pid, createdAt: Date.now() })
+          writeSync(fd, payload, 0, 'utf8')
+        } finally {
+          closeSync(fd)
+        }
+        this.ownsLock = true
+        return true
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code
+        if (code !== 'EEXIST') {
           return false
         }
-      } catch {
-        // stale or unreadable lockfile
+        const existingPid = this.readLockPid(path)
+        if (existingPid !== null && isProcessAlive(existingPid)) {
+          return false
+        }
+        // Stale lockfile (process no longer alive): remove and retry atomic create once.
+        try {
+          rmSync(path, { force: true })
+        } catch {
+          return false
+        }
       }
     }
-    writeFileSync(path, String(process.pid), 'utf8')
-    return true
+    return false
   }
 
   private releaseLock(): void {
-    if (this.lockFilePath && existsSync(this.lockFilePath)) {
+    if (!this.ownsLock || !this.lockFilePath) return
+    this.ownsLock = false
+    if (existsSync(this.lockFilePath)) {
       try {
         rmSync(this.lockFilePath, { force: true })
       } catch {
@@ -319,7 +362,10 @@ export class BackendManager {
   }
 
   private async killOwnedChild(): Promise<void> {
+    if (!this.ownedByThisManager) return
     const child = this.ownedChild
+    this.ownedByThisManager = false
+    this.ownedChild = null
     if (!child || child.killed) return
     const pid = child.pid
     this.ownedChild = null

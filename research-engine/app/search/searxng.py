@@ -11,15 +11,14 @@ import httpx
 from app.cache.memory import TTLCache
 from app.config import Settings
 from app.search.models import SearchResponse, SearchResultItem
+from app.search.retry import NonRetryableSearchError, RetryableSearchError, SearchError
 from app.security.url_validator import normalize_url
-
-
-class SearchError(RuntimeError):
-    """Raised when SearXNG search fails or is misconfigured."""
 
 
 class SearXNGClient:
     """Async client for self-hosted SearXNG JSON search API."""
+
+    name = "searxng"
 
     def __init__(
         self,
@@ -46,7 +45,7 @@ class SearXNGClient:
         """Execute a single query against SearXNG `/search?format=json`."""
         cleaned = query.strip()
         if not cleaned:
-            raise SearchError("Search query must be a non-empty string.")
+            raise NonRetryableSearchError("Search query must be a non-empty string.")
 
         limit = min(max_results or self._settings.max_search_results, self._settings.max_search_results)
         cat_key = ",".join(sorted(categories)) if categories else ""
@@ -73,27 +72,31 @@ class SearXNGClient:
                 async with httpx.AsyncClient(timeout=self._settings.search_timeout) as client:
                     resp = await client.get(url, params=params)
         except httpx.ConnectError as exc:
-            raise SearchError(
+            raise NonRetryableSearchError(
                 f"Cannot connect to SearXNG at {self._settings.searxng_url}. "
                 "Ensure SearXNG is running (e.g., `docker compose -f deployment/docker-compose.yml up -d`)."
             ) from exc
         except httpx.TimeoutException as exc:
-            raise SearchError(f"SearXNG request timed out after {self._settings.search_timeout}s.") from exc
+            raise RetryableSearchError(f"SearXNG request timed out after {self._settings.search_timeout}s.") from exc
         except httpx.HTTPError as exc:
-            raise SearchError(f"SearXNG HTTP error: {exc}") from exc
+            raise RetryableSearchError(f"SearXNG HTTP error: {exc}") from exc
 
         if resp.status_code == 403:
-            raise SearchError(
+            raise NonRetryableSearchError(
                 "SearXNG returned HTTP 403 Forbidden. JSON output is likely disabled on this instance. "
                 "Enable `json` under `search.formats` in your SearXNG settings.yml."
             )
+        if resp.status_code == 429:
+            raise RetryableSearchError("SearXNG returned HTTP 429 Rate Limited.", rate_limited=True)
+        if resp.status_code >= 500:
+            raise RetryableSearchError(f"SearXNG returned HTTP {resp.status_code}: {resp.text[:200]}")
         if resp.status_code >= 400:
-            raise SearchError(f"SearXNG returned HTTP {resp.status_code}: {resp.text[:200]}")
+            raise NonRetryableSearchError(f"SearXNG returned HTTP {resp.status_code}: {resp.text[:200]}")
 
         try:
             payload = resp.json()
         except ValueError as exc:
-            raise SearchError(
+            raise NonRetryableSearchError(
                 "SearXNG did not return valid JSON. Verify `formats: [html, json]` is enabled in settings.yml."
             ) from exc
 

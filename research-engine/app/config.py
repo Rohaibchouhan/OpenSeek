@@ -18,12 +18,24 @@ class Settings(BaseSettings):
     )
 
     searxng_url: str = Field(default="http://localhost:8080", description="Base URL of self-hosted SearXNG")
-    search_backend: Literal["auto", "searxng", "duckduckgo"] = Field(
+    search_backend: Literal["auto", "searxng", "ddgs"] = Field(
         default="auto",
-        description="Search backend mode: auto (SearXNG with free DuckDuckGo HTML fallback), searxng, or duckduckgo.",
+        description="Search backend mode: auto (SearXNG if running, else in-process ddgs metasearch), searxng, or ddgs.",
+    )
+    ddgs_backends: str = Field(
+        default="bing,yahoo",
+        description="Comma-separated ddgs metasearch backends used when SearXNG is unavailable.",
     )
     search_timeout: int = Field(default=20, ge=1, le=120)
     max_search_results: int = Field(default=10, ge=1, le=50)
+
+    max_concurrent_searches: int = Field(default=2, ge=1, le=10)
+    max_retries: int = Field(default=2, ge=0, le=5)
+    initial_retry_delay: float = Field(default=1.0, ge=0.1, le=30.0)
+    max_retry_delay: float = Field(default=8.0, ge=0.5, le=60.0)
+    circuit_breaker_threshold: int = Field(default=3, ge=1, le=20)
+    circuit_breaker_cooldown: float = Field(default=30.0, ge=1.0, le=600.0)
+    rrf_k: int = Field(default=60, ge=1, le=1000)
 
     max_research_queries: int = Field(default=8, ge=1, le=20)
     max_research_sources: int = Field(default=10, ge=1, le=30)

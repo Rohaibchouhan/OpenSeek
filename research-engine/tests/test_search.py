@@ -7,6 +7,7 @@ import pytest
 import respx
 
 from app.config import Settings
+from app.search.ddgs_provider import DDGSMetaSearchClient
 from app.search.duckduckgo import DuckDuckGoHTMLClient
 from app.search.router import SearchRouter
 from app.search.searxng import SearXNGClient, SearchError
@@ -96,25 +97,44 @@ async def test_search_many_deduplicates_urls():
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_search_router_falls_back_to_duckduckgo_when_searxng_unavailable():
+async def test_search_router_falls_back_to_ddgs_when_searxng_unavailable(monkeypatch):
     respx.get("http://localhost:8080/search").mock(side_effect=httpx.ConnectError("Connection refused"))
-    respx.post("https://html.duckduckgo.com/html/").mock(
-        return_value=httpx.Response(
-            200,
-            text=(
-                '<div class="result">'
-                '<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.python.org%2F3%2F">Python 3 Docs</a>'
-                '<a class="result__snippet">Official Python documentation.</a>'
-                "</div>"
-            ),
-        )
-    )
+
+    class _FakeDDGS:
+        def __init__(self, timeout: int = 20) -> None:
+            pass
+
+        def text(self, query: str, **kwargs):
+            return [
+                {"title": "Relative Junk", "href": "/go/v1/redirect", "body": "skip"},
+                {"title": "Python 3 Docs", "href": "https://docs.python.org/3/", "body": "Official Python documentation."},
+            ]
+
+    monkeypatch.setattr("app.search.ddgs_provider.DDGS", _FakeDDGS)
     cfg = _settings()
-    router = SearchRouter(cfg, searxng=SearXNGClient(cfg), duckduckgo=DuckDuckGoHTMLClient(cfg))
+    router = SearchRouter(cfg, searxng=SearXNGClient(cfg), ddgs_client=DDGSMetaSearchClient(cfg))
     resp = await router.search_many(["python docs"])
     assert len(resp.results) == 1
     assert resp.results[0].url == "https://docs.python.org/3/"
-    assert resp.results[0].engine == "duckduckgo_html"
+    assert resp.results[0].engine == "ddgs"
+
+
+@pytest.mark.asyncio
+async def test_ddgs_reports_ratelimit_as_search_error(monkeypatch):
+    from ddgs.exceptions import RatelimitException
+
+    class _RateLimitedDDGS:
+        def __init__(self, timeout: int = 20) -> None:
+            pass
+
+        def text(self, query: str, **kwargs):
+            raise RatelimitException("429 Too Many Requests")
+
+    monkeypatch.setattr("app.search.ddgs_provider.DDGS", _RateLimitedDDGS)
+    cfg = _settings()
+    client = DDGSMetaSearchClient(cfg)
+    with pytest.raises(SearchError, match="rate-limited"):
+        await client.search_single("test query")
 
 
 @pytest.mark.asyncio
